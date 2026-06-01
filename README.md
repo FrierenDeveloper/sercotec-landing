@@ -1,16 +1,46 @@
-# React + Vite
+# Centro de Negocios Santiago — SERCOTEC
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Landing page desarrollada con React + Vite para el Centro de Negocios Santiago de SERCOTEC.
 
-Currently, two official plugins are available:
+## Integrantes del equipo
+- Cristóbal Moreno
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tecnologías
+- React 18
+- Vite
+- React Router DOM
 
-## React Compiler
+## Instalación
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm install
+npm run dev
+```
 
-## Expanding the ESLint configuration
+## Estructura del proyecto
+src/
+├── components/   # Componentes reutilizables
+├── pages/        # Vistas principales
+├── data/         # Datos estáticos
+└── App.jsx       # Rutas principales
+## Componentes principales
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+### ServiceCard
+Tarjeta reutilizable con imagen, título, descripción y botón de contacto.
+Al hacer clic en "Contáctanos" redirige al formulario con el servicio preseleccionado.
+
+```jsx
+<ServiceCard service={{ id, title, description, image }} />
+```
+
+### TestimonialsCarousel
+Carrusel accesible con navegación por botones y puntos indicadores.
+
+### FAQ
+Acordeón de preguntas frecuentes con aria-expanded para accesibilidad.
+
+## Formulario de contacto
+Validación del lado del cliente: campos requeridos, formato de email y selección de servicio.
+
+## Repositorio
+https://github.com/FrierenDeveloper/sercotec-landing
