@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">IG Export</string>
+    <string name="title_activity_main">IG Export</string>
+    <string name="package_name">app.igexport.fotos</string>
+    <string name="custom_url_scheme">app.igexport.fotos</string>
+</resources>

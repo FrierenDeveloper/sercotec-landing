@@ -129,6 +129,9 @@
 
 <script>
 const W = 1080, H = 1920;
+const NATIVE = !!window.IGNative?.isNative; // true solo dentro del APK
+if (NATIVE) document.addEventListener('DOMContentLoaded', () => { $('all').hidden = true });
+function toast(m) { $('st').textContent = m }
 const $ = id => document.getElementById(id);
 const items = []; // {name, bmp, ox, oy(0..1 focal offset), canvas}
 
@@ -150,10 +153,11 @@ $('share').onclick = async () => {
   try {
     const files = [];
     for (let i = 0; i < items.length; i++) { $('st').textContent = `Procesando ${i + 1}/${items.length}…`; files.push(new File([await render(items[i])], items[i].name + '_ig' + ext(), { type: $('fmt').value })) }
-    if (navigator.canShare?.({ files })) await navigator.share({ files });
+    if (NATIVE) { await IGNative.saveToGallery(files.map(f => ({ blob: f, name: f.name }))); toast(files.length + ' foto(s) guardadas en la galería (álbum IG Export)'); }
+    else if (navigator.canShare?.({ files })) await navigator.share({ files });
     else for (const f of files) save(f, f.name);
-  } catch (e) { if (e.name !== 'AbortError') console.error(e) }
-  sync(); $('share').disabled = false;
+  } catch (e) { if (e.name !== 'AbortError') { console.error(e); toast('No se pudo guardar: ' + (e.message || e)) } }
+  sync(); $('share').disabled = !items.length;
 };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
@@ -239,6 +243,7 @@ async function render(it) {
 }
 
 function save(blob, name) {
+  if (NATIVE) { IGNative.saveToGallery([{ blob, name }]).then(() => toast('Guardada en la galería (álbum IG Export)')).catch(e => toast('No se pudo guardar: ' + (e.message || e))); return }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

@@ -1,0 +1,6 @@
+{
+  "appId": "app.igexport.fotos",
+  "appName": "IG Export",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0d0b13" }
+}
