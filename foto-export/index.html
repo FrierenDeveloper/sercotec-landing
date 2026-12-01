@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exportar a Instagram</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#d6249f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root { --bg:#fff; --fg:#1a1a1a; --mut:#666; --line:#ddd; --card:#f6f6f6; --acc:#d6249f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --fg:#eee; --mut:#999; --line:#333; --card:#1f1f1f; } }
+  * { box-sizing:border-box }
+  body { margin:0; font:15px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--fg) }
+  main { max-width:960px; margin:0 auto; padding:20px 16px 60px }
+  h1 { font-size:22px; margin:0 0 4px } p.sub { color:var(--mut); margin:0 0 18px }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:34px 16px; text-align:center; cursor:pointer; background:var(--card) }
+  #drop.over { border-color:var(--acc) }
+  .opts { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:16px 0 }
+  label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--mut) }
+  select,input[type=color],input[type=range] { width:100%; font:inherit }
+  select { padding:6px; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px }
+  button { font:inherit; padding:9px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer }
+  button.pri { background:var(--acc); color:#fff; border-color:var(--acc) }
+  button:disabled { opacity:.5; cursor:default }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px }
+  .it { background:var(--card); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px }
+  .it canvas { width:100%; aspect-ratio:9/16; border-radius:6px; background:#000 }
+  .it .n { font-size:12px; color:var(--mut); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .it .r { display:flex; justify-content:space-between; gap:6px }
+  .it button { padding:4px 10px; font-size:12px }
+  #st { color:var(--mut); font-size:13px }
+</style>
+</head>
+<body>
+<main>
+  <h1>Exportar a Instagram</h1>
+  <p class="sub">sRGB · 1080×1920 (9:16 FHD) · todo ocurre en tu navegador</p>
+
+  <div id="drop">Arrastra tus fotos aquí o haz clic para elegir<input id="file" type="file" accept="image/*" multiple hidden></div>
+
+  <div class="opts">
+    <label>Ajuste
+      <select id="mode">
+        <option value="cover">Rellenar (recorta)</option>
+        <option value="blur">Entera con fondo difuminado</option>
+        <option value="color">Entera con fondo de color</option>
+      </select>
+    </label>
+    <label>Fondo (si aplica)<input id="bg" type="color" value="#000000"></label>
+    <label>Formato
+      <select id="fmt"><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option></select>
+    </label>
+    <label>Calidad JPEG: <span id="qv">92</span>
+      <input id="q" type="range" min="70" max="100" value="92">
+    </label>
+  </div>
+
+  <div class="bar">
+    <button class="pri" id="all" disabled>Descargar todo (.zip)</button>
+    <button id="share" disabled>Guardar en galería</button>
+    <button id="clear" disabled>Limpiar</button>
+    <span id="st"></span>
+  </div>
+  <div id="grid"></div>
+</main>
+
+<script>
+const W = 1080, H = 1920;
+const $ = id => document.getElementById(id);
+const items = []; // {name, bmp, ox, oy(0..1 focal offset), canvas}
+
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => add(e.target.files);
+['dragover','dragenter'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over') }));
+['dragleave','drop'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over') }));
+$('drop').addEventListener('drop', e => add(e.dataTransfer.files));
+$('q').oninput = () => { $('qv').textContent = $('q').value };
+['mode','bg','fmt'].forEach(id => $(id).onchange = redrawAll);
+$('clear').onclick = () => { items.length = 0; $('grid').innerHTML = ''; sync() };
+$('all').onclick = downloadZip;
+$('share').onclick = async () => {
+  $('share').disabled = true;
+  try {
+    const files = [];
+    for (let i = 0; i < items.length; i++) { $('st').textContent = `Procesando ${i + 1}/${items.length}…`; files.push(new File([await render(items[i])], items[i].name + '_ig' + ext(), { type: $('fmt').value })) }
+    if (navigator.canShare?.({ files })) await navigator.share({ files });
+    else for (const f of files) save(f, f.name);
+  } catch (e) { if (e.name !== 'AbortError') console.error(e) }
+  sync(); $('share').disabled = false;
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+function sync() { $('all').disabled = $('clear').disabled = $('share').disabled = !items.length; $('st').textContent = items.length ? items.length + ' foto(s)' : '' }
+
+async function add(files) {
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    try {
+      // Decodifica aplicando orientación EXIF y convirtiendo el perfil de color embebido a sRGB
+      const bmp = await createImageBitmap(f, { imageOrientation: 'from-image', colorSpaceConversion: 'default' });
+      const it = { name: f.name.replace(/\.[^.]+$/, ''), bmp, fx: .5, fy: .5 };
+      const card = document.createElement('div'); card.className = 'it';
+      it.view = document.createElement('canvas'); it.view.width = W / 3; it.view.height = H / 3;
+      card.innerHTML = '<div class="n"></div><div class="r"></div>';
+      card.querySelector('.n').textContent = f.name;
+      card.prepend(it.view);
+      const b = document.createElement('button'); b.textContent = 'Descargar';
+      b.onclick = async () => save(await render(it), it.name + '_ig' + ext());
+      const x = document.createElement('button'); x.textContent = '✕';
+      x.onclick = () => { items.splice(items.indexOf(it), 1); card.remove(); sync() };
+      card.querySelector('.r').append(b, x);
+      // arrastrar para reencuadrar (modo "rellenar")
+      let drag = null;
+      it.view.onpointerdown = e => { drag = { x: e.clientX, y: e.clientY, fx: it.fx, fy: it.fy }; it.view.setPointerCapture(e.pointerId) };
+      it.view.onpointermove = e => {
+        if (!drag) return;
+        const r = it.view.getBoundingClientRect();
+        it.fx = clamp(drag.fx - (e.clientX - drag.x) / r.width * 1.5);
+        it.fy = clamp(drag.fy - (e.clientY - drag.y) / r.height * 1.5);
+        preview(it);
+      };
+      it.view.onpointerup = () => drag = null;
+      $('grid').append(card); items.push(it); preview(it);
+    } catch (e) { console.error(f.name, e) }
+  }
+  sync();
+}
+const clamp = v => Math.min(1, Math.max(0, v));
+const ext = () => $('fmt').value === 'image/png' ? '.png' : '.jpg';
+
+// Reduce por pasos (mitades) para evitar aliasing, luego dibuja al tamaño final.
+function scaled(src, tw, th) {
+  let c = src, w = src.width, h = src.height;
+  while (w / 2 >= tw && h / 2 >= th) {
+    const n = document.createElement('canvas'); n.width = w = Math.ceil(w / 2); n.height = h = Math.ceil(h / 2);
+    const g = n.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h); c = n;
+  }
+  return c;
+}
+
+function draw(ctx, it, w, h) {
+  const mode = $('mode').value, bw = it.bmp.width, bh = it.bmp.height;
+  ctx.imageSmoothingQuality = 'high';
+  const cover = Math.max(w / bw, h / bh), fit = Math.min(w / bw, h / bh);
+  if (mode === 'cover') {
+    const sw = w / cover, sh = h / cover;
+    const src = scaled(it.bmp, w * bw / sw, h * bh / sh);
+    const k = src.width / bw;
+    ctx.drawImage(src, (bw - sw) * it.fx * k, (bh - sh) * it.fy * k, sw * k, sh * k, 0, 0, w, h);
+    return;
+  }
+  if (mode === 'blur') {
+    ctx.filter = `blur(${w * 0.03}px) brightness(.8)`;
+    const sw = w / cover, sh = h / cover;
+    ctx.drawImage(it.bmp, (bw - sw) / 2, (bh - sh) / 2, sw, sh, -w * .05, -h * .05, w * 1.1, h * 1.1);
+    ctx.filter = 'none';
+  } else { ctx.fillStyle = $('bg').value; ctx.fillRect(0, 0, w, h) }
+  const dw = bw * fit, dh = bh * fit;
+  ctx.drawImage(scaled(it.bmp, dw, dh), (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
+
+function preview(it) { const c = it.view.getContext('2d'); draw(c, it, it.view.width, it.view.height) }
+function redrawAll() { items.forEach(preview) }
+
+async function render(it) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d', { colorSpace: 'srgb' }); // salida explícita en sRGB
+  if ($('fmt').value === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H) }
+  draw(ctx, it, W, H);
+  return new Promise(r => c.toBlob(r, $('fmt').value, $('q').value / 100));
+}
+
+function save(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ZIP mínimo (sin compresión) */
+const crcT = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return t })();
+const crc = u => { let c = ~0; for (const b of u) c = crcT[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0 };
+async function downloadZip() {
+  $('all').disabled = true;
+  const files = [], enc = new TextEncoder(); let off = 0; const parts = [], cen = [];
+  const used = new Set();
+  for (let i = 0; i < items.length; i++) {
+    $('st').textContent = `Procesando ${i + 1}/${items.length}…`;
+    const it = items[i]; let name = it.name + '_ig' + ext(); for (let n = 2; used.has(name); n++) name = `${it.name}_ig_${n}${ext()}`; used.add(name);
+    const data = new Uint8Array(await (await render(it)).arrayBuffer());
+    const nm = enc.encode(name), c = crc(data);
+    const lh = new DataView(new ArrayBuffer(30)); lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint32(14, c, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+    parts.push(lh, nm, data);
+    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint32(16, c, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(ch, nm); off += 30 + nm.length + data.length;
+  }
+  const cs = cen.reduce((s, p) => s + (p.byteLength ?? p.length), 0);
+  const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, items.length, true); end.setUint16(10, items.length, true); end.setUint32(12, cs, true); end.setUint32(16, off, true);
+  save(new Blob([...parts, ...cen, end], { type: 'application/zip' }), 'instagram_1080x1920.zip');
+  $('st').textContent = items.length + ' foto(s)'; $('all').disabled = false;
+}
+</script>
+</body>
+</html>
