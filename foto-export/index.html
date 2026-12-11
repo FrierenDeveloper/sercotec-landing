@@ -75,6 +75,10 @@
   .it .r button { padding:8px 10px; font:inherit; font-size:12.5px; font-weight:700; border-radius:10px; border:1px solid var(--line); background:var(--ctl); color:var(--fg); cursor:pointer }
   .it .r button:first-child { flex:1; background:var(--grad); color:#fff; border:0 }
   .it .r button:last-child { width:38px; padding:8px 0; color:var(--fg) }
+  .vid { padding:16px 18px; margin-bottom:18px; display:flex; gap:14px; align-items:center; flex-wrap:wrap }
+  .vid .t { flex:1; min-width:200px } .vid b { display:block; font-size:15px } .vid span { color:var(--mut); font-size:12.5px }
+  .prog { width:100%; height:8px; border-radius:99px; background:var(--ctl); border:1px solid var(--line); overflow:hidden; display:none }
+  .prog i { display:block; height:100%; width:0; background:var(--grad); transition:width .3s }
   footer { text-align:center; color:var(--mut); font-size:12px; margin-top:30px }
 </style>
 </head>
@@ -115,6 +119,13 @@
     <div class="f q"><span class="l">Calidad JPEG · <b><span id="qv">92</span>%</b></span>
       <input id="q" type="range" min="70" max="100" value="92">
     </div>
+  </section>
+
+  <section class="panel vid">
+    <div class="t"><b>Video para Reels e historias</b>
+      <span id="vidHint">1080×1920 · H.264 · AAC · 30 fps · color SDR (convierte HDR). Disponible en la app Android.</span></div>
+    <button class="btn pri" id="vid" hidden>Convertir videos</button>
+    <div class="prog" id="prog"><i id="progbar"></i></div>
   </section>
 
   <div class="bar">
@@ -272,6 +283,24 @@ async function downloadZip() {
   end.setUint16(8, items.length, true); end.setUint16(10, items.length, true); end.setUint32(12, cs, true); end.setUint32(16, off, true);
   save(new Blob([...parts, ...cen, end], { type: 'application/zip' }), 'instagram_1080x1920.zip');
   $('st').textContent = items.length + ' foto(s)'; $('all').disabled = false;
+}
+
+// Video (solo en el APK): conversión nativa con Media3
+if (NATIVE) {
+  $('vid').hidden = false;
+  $('vidHint').textContent = '1080×1920 · H.264 · AAC · 30 fps · color SDR (HDR se convierte). Se guarda en Movies/IG Export. "Rellenar" recorta; los otros ajustes dejan barras negras.';
+  $('vid').onclick = async () => {
+    $('vid').disabled = true; $('prog').style.display = 'block'; $('progbar').style.width = '0';
+    try {
+      const r = await IGNative.convertVideos($('mode').value === 'cover' ? 'cover' : 'fit', p => {
+        $('progbar').style.width = p.percent + '%';
+        toast(`Video ${p.index}/${p.total} · ${p.percent}% · ${p.name}`);
+      });
+      if (r.cancelled) toast('Cancelado');
+      else toast(`${r.saved.length} video(s) guardados en Movies/IG Export` + (r.failed.length ? ` · ${r.failed.length} con error: ${r.failed[0].error}` : ''));
+    } catch (e) { toast('No se pudo convertir: ' + (e.message || e)) }
+    $('prog').style.display = 'none'; $('vid').disabled = false;
+  };
 }
 </script>
 </body>
